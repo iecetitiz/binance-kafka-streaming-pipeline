@@ -1,0 +1,100 @@
+networks:
+  kafka-net:
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+
+services:
+  kafka1:
+    container_name: kafka1
+    image: erkansirin78/kafka:3.8.0
+    ports:
+      - "9092:9092"
+    networks:
+      kafka-net:
+        ipv4_address: 172.18.0.11
+    volumes:
+      - ./config/kafka1/server.properties:/kafka/config/server.properties
+      - ./data/kafka1/:/data/kafka/
+
+  kafka2:
+    container_name: kafka2
+    image: erkansirin78/kafka:3.8.0
+    ports:
+      - "9292:9092"
+    networks:
+      kafka-net:
+        ipv4_address: 172.18.0.12
+    volumes:
+      - ./config/kafka2/server.properties:/kafka/config/server.properties
+      - ./data/kafka2/:/data/kafka/
+
+  kafka3:
+    container_name: kafka3
+    image: erkansirin78/kafka:3.8.0
+    ports:
+      - "9392:9092"
+    networks:
+      kafka-net:
+        ipv4_address: 172.18.0.13
+    volumes:
+      - ./config/kafka3/server.properties:/kafka/config/server.properties
+      - ./data/kafka3/:/data/kafka/
+
+  schema_registry:
+    container_name: schema_registry
+    hostname: schema_registry
+    image: confluentinc/cp-schema-registry:7.7.1
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
+    ports:
+      - "8085:8085"
+    environment:
+      - "SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://kafka1:9192,kafka2:9192,kafka3:9192"
+      - "SCHEMA_REGISTRY_HOST_NAME=schema_registry"
+      - "SCHEMA_REGISTRY_LISTENERS=http://0.0.0.0:8085"
+    networks:
+      kafka-net:
+        ipv4_address: 172.18.0.14
+
+  kafka-ui:
+    container_name: kafka-ui
+    image: provectuslabs/kafka-ui:latest
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
+      - schema_registry
+    ports:
+      - "8080:8080"
+    environment:
+      - KAFKA_CLUSTERS_0_NAME=binance-cluster
+      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka1:9192,kafka2:9192,kafka3:9192
+      - KAFKA_CLUSTERS_0_SCHEMAREGISTRY=http://schema_registry:8085
+    networks:
+      kafka-net:
+        ipv4_address: 172.18.0.15
+
+  spark:
+    container_name: spark
+    image: veribilimiokulu/pyspark:3.5.3_python-3.12_java17
+    ports:
+      - "8888:8888"
+      - "4041:4040"
+    networks:
+      kafka-net:
+        ipv4_address: 172.18.0.16
+    volumes:
+      - ./spark:/opt/spark-apps
+    command:
+      - /bin/bash
+      - -c
+      - |
+        pip install delta-spark==3.2.0 && \
+        tail -f /dev/null
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
